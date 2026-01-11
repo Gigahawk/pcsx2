@@ -11,14 +11,15 @@
 
 #include "common/FastJmp.h"
 
+#include <R5900.h>
 #include <float.h>
 
-using namespace R5900;		// for OPCODE and OpcodeImpl
+using namespace R5900; // for OPCODE and OpcodeImpl
 
 extern int vu0branch, vu1branch;
 
 static int branch2 = 0;
-static u32 cpuBlockCycles = 0;		// 3 bit fixed point version of cycle count
+static u32 cpuBlockCycles = 0; // 3 bit fixed point version of cycle count
 static std::string disOut;
 static bool intExitExecution = false;
 static fastjmp_buf intJmpBuf;
@@ -66,7 +67,7 @@ void intUpdateCPUCycles()
 void intBreakpoint(bool memcheck)
 {
 	const u32 pc = cpuRegs.pc;
- 	if (CBreakPoints::CheckSkipFirst(BREAKPOINT_EE, pc) != 0)
+	if (CBreakPoints::CheckSkipFirst(BREAKPOINT_EE, pc) != 0)
 		return;
 
 	if (!memcheck)
@@ -91,7 +92,7 @@ void intMemcheck(u32 op, u32 bits, bool store)
 		start &= ~0x0F;
 
 	start = standardizeBreakpointAddress(start);
-	const u32 end = start + bits/8;
+	const u32 end = start + bits / 8;
 
 	auto checks = CBreakPoints::GetMemChecks(BREAKPOINT_EE);
 	for (size_t i = 0; i < checks.size(); i++)
@@ -169,7 +170,7 @@ static void execI()
 	cpuRegs.pc += 4;
 
 	// interprete instruction
-	cpuRegs.code = memRead32( pc );
+	cpuRegs.code = memRead32(pc);
 
 	const OPCODE& opcode = GetCurrentInstruction();
 #if 0
@@ -219,7 +220,7 @@ static __fi void _doBranch_shared(u32 tar)
 	// branch being 0 means an exception was thrown, since only the exception
 	// handler should ever clear it.
 
-	if( cpuRegs.branch != 0 )
+	if (cpuRegs.branch != 0)
 	{
 		if (Cpu == &intCpu)
 		{
@@ -259,9 +260,9 @@ static __fi void _doBranch_shared(u32 tar)
 	}
 }
 
-static void doBranch( u32 target )
+static void doBranch(u32 target)
 {
-	_doBranch_shared( target );
+	_doBranch_shared(target);
 	intUpdateCPUCycles();
 	intEventTest();
 }
@@ -269,9 +270,9 @@ static void doBranch( u32 target )
 void intDoBranch(u32 target)
 {
 	//Console.WriteLn("Interpreter Branch ");
-	_doBranch_shared( target );
+	_doBranch_shared(target);
 
-	if( Cpu == &intCpu )
+	if (Cpu == &intCpu)
 	{
 		intUpdateCPUCycles();
 		intEventTest();
@@ -280,7 +281,7 @@ void intDoBranch(u32 target)
 
 void intSetBranch()
 {
-	branch2 = /*cpuRegs.branch =*/ 1;
+	branch2 = /*cpuRegs.branch =*/1;
 }
 
 ////////////////////////////////////////////////////////////////////
@@ -291,246 +292,258 @@ void intSetBranch()
 // necessary branch test logic that the recs need to maintain sync with the
 // cpuRegs.pc and delaySlot instruction and such.
 
-namespace R5900 {
-namespace Interpreter {
-namespace OpcodeImpl {
+namespace R5900
+{
+	namespace Interpreter
+	{
+		namespace OpcodeImpl
+		{
 
-/*********************************************************
+			/*********************************************************
 * Jump to target                                         *
 * Format:  OP target                                     *
 *********************************************************/
-// fixme: looking at the other branching code, shouldn't those _SetLinks in BGEZAL and such only be set
-// if the condition is true? --arcum42
+			// fixme: looking at the other branching code, shouldn't those _SetLinks in BGEZAL and such only be set
+			// if the condition is true? --arcum42
 
-void J()
-{
-	doBranch(_JumpTarget_);
-}
+			void J()
+			{
+				Console.WriteLn("Jump (J) to %#010x", _JumpTarget_);
+				doBranch(_JumpTarget_);
+			}
 
-void JAL()
-{
-	// 0x3563b8 is the start address of the function that invalidate entry in TLB cache
-	if (EmuConfig.Gamefixes.GoemonTlbHack) {
-		if (_JumpTarget_ == 0x3563b8)
-			GoemonUnloadTlb(cpuRegs.GPR.n.a0.UL[0]);
-	}
-	_SetLink(31);
-	doBranch(_JumpTarget_);
-}
+			void JAL()
+			{
+				Console.WriteLn("Jump (JAL) to %#010x", _JumpTarget_);
+				// 0x3563b8 is the start address of the function that invalidate entry in TLB cache
+				if (EmuConfig.Gamefixes.GoemonTlbHack)
+				{
+					if (_JumpTarget_ == 0x3563b8)
+						GoemonUnloadTlb(cpuRegs.GPR.n.a0.UL[0]);
+				}
+				_SetLink(31);
+				doBranch(_JumpTarget_);
+			}
 
-/*********************************************************
+			/*********************************************************
 * Register branch logic                                  *
 * Format:  OP rs, rt, offset                             *
 *********************************************************/
 
-void BEQ()  // Branch if Rs == Rt
-{
-	if (cpuRegs.GPR.r[_Rs_].SD[0] == cpuRegs.GPR.r[_Rt_].SD[0])
-		doBranch(_BranchTarget_);
-	else
-		intEventTest();
-}
+			void BEQ() // Branch if Rs == Rt
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] == cpuRegs.GPR.r[_Rt_].SD[0])
+					doBranch(_BranchTarget_);
+				else
+					intEventTest();
+			}
 
-void BNE()  // Branch if Rs != Rt
-{
-	if (cpuRegs.GPR.r[_Rs_].SD[0] != cpuRegs.GPR.r[_Rt_].SD[0])
-		doBranch(_BranchTarget_);
-	else
-		intEventTest();
-}
+			void BNE() // Branch if Rs != Rt
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] != cpuRegs.GPR.r[_Rt_].SD[0])
+					doBranch(_BranchTarget_);
+				else
+					intEventTest();
+			}
 
-/*********************************************************
+			/*********************************************************
 * Register branch logic                                  *
 * Format:  OP rs, offset                                 *
 *********************************************************/
 
-void BGEZ()    // Branch if Rs >= 0
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-}
+			void BGEZ() // Branch if Rs >= 0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+			}
 
-void BGEZAL() // Branch if Rs >= 0 and link
-{
-	_SetLink(31);
-	if (cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-}
+			void BGEZAL() // Branch if Rs >= 0 and link
+			{
+				_SetLink(31);
+				if (cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+			}
 
-void BGTZ()    // Branch if Rs >  0
-{
-	if (cpuRegs.GPR.r[_Rs_].SD[0] > 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-}
+			void BGTZ() // Branch if Rs >  0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] > 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+			}
 
-void BLEZ()   // Branch if Rs <= 0
-{
-	if (cpuRegs.GPR.r[_Rs_].SD[0] <= 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-}
+			void BLEZ() // Branch if Rs <= 0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] <= 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+			}
 
-void BLTZ()    // Branch if Rs <  0
-{
-	if (cpuRegs.GPR.r[_Rs_].SD[0] < 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-}
+			void BLTZ() // Branch if Rs <  0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] < 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+			}
 
-void BLTZAL()  // Branch if Rs <  0 and link
-{
-	_SetLink(31);
-	if (cpuRegs.GPR.r[_Rs_].SD[0] < 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-}
+			void BLTZAL() // Branch if Rs <  0 and link
+			{
+				_SetLink(31);
+				if (cpuRegs.GPR.r[_Rs_].SD[0] < 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+			}
 
-/*********************************************************
+			/*********************************************************
 * Register branch logic  Likely                          *
 * Format:  OP rs, offset                                 *
 *********************************************************/
 
 
-void BEQL()    // Branch if Rs == Rt
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] == cpuRegs.GPR.r[_Rt_].SD[0])
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BEQL() // Branch if Rs == Rt
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] == cpuRegs.GPR.r[_Rt_].SD[0])
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BNEL()     // Branch if Rs != Rt
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] != cpuRegs.GPR.r[_Rt_].SD[0])
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BNEL() // Branch if Rs != Rt
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] != cpuRegs.GPR.r[_Rt_].SD[0])
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BLEZL()    // Branch if Rs <= 0
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] <= 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BLEZL() // Branch if Rs <= 0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] <= 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BGTZL()     // Branch if Rs >  0
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] > 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BGTZL() // Branch if Rs >  0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] > 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BLTZL()     // Branch if Rs <  0
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] < 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BLTZL() // Branch if Rs <  0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] < 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BGEZL()     // Branch if Rs >= 0
-{
-	if(cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BGEZL() // Branch if Rs >= 0
+			{
+				if (cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BLTZALL()   // Branch if Rs <  0 and link
-{
-	_SetLink(31);
-	if(cpuRegs.GPR.r[_Rs_].SD[0] < 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BLTZALL() // Branch if Rs <  0 and link
+			{
+				_SetLink(31);
+				if (cpuRegs.GPR.r[_Rs_].SD[0] < 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-void BGEZALL()   // Branch if Rs >= 0 and link
-{
-	_SetLink(31);
-	if(cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
-	{
-		doBranch(_BranchTarget_);
-	}
-	else
-	{
-		cpuRegs.pc +=4;
-		intEventTest();
-	}
-}
+			void BGEZALL() // Branch if Rs >= 0 and link
+			{
+				_SetLink(31);
+				if (cpuRegs.GPR.r[_Rs_].SD[0] >= 0)
+				{
+					doBranch(_BranchTarget_);
+				}
+				else
+				{
+					cpuRegs.pc += 4;
+					intEventTest();
+				}
+			}
 
-/*********************************************************
+			/*********************************************************
 * Register jump                                          *
 * Format:  OP rs, rd                                     *
 *********************************************************/
-void JR()
-{
-	// 0x33ad48 and 0x35060c are the return address of the function (0x356250) that populate the TLB cache
-	if (EmuConfig.Gamefixes.GoemonTlbHack) {
-		const u32 add = cpuRegs.GPR.r[_Rs_].UL[0];
-		if (add == 0x33ad48 || add == 0x35060c)
-			GoemonPreloadTlb();
-	}
-	doBranch(cpuRegs.GPR.r[_Rs_].UL[0]);
-}
+			void JR()
+			{
+				Console.WriteLn("Return (JR) to %#010x", cpuRegs.GPR.r[_Rs_].UL[0]);
+				// 0x33ad48 and 0x35060c are the return address of the function (0x356250) that populate the TLB cache
+				if (EmuConfig.Gamefixes.GoemonTlbHack)
+				{
+					const u32 add = cpuRegs.GPR.r[_Rs_].UL[0];
+					if (add == 0x33ad48 || add == 0x35060c)
+						GoemonPreloadTlb();
+				}
+				doBranch(cpuRegs.GPR.r[_Rs_].UL[0]);
+			}
 
-void JALR()
-{
-	const u32 temp = cpuRegs.GPR.r[_Rs_].UL[0];
+			void JALR()
+			{
+				const u32 temp = cpuRegs.GPR.r[_Rs_].UL[0];
+				Console.WriteLn("Return (JALR) to %#010x", temp);
 
-	if (_Rd_)  _SetLink(_Rd_);
+				if (_Rd_)
+					_SetLink(_Rd_);
 
-	doBranch(temp);
-}
+				doBranch(temp);
+			}
 
-} } }		// end namespace R5900::Interpreter::OpcodeImpl
+		} // namespace OpcodeImpl
+	} // namespace Interpreter
+} // namespace R5900
 
 
 // --------------------------------------------------------------------------------------
@@ -661,20 +674,20 @@ static void intClear(u32 Addr, u32 Size)
 {
 }
 
-static void intShutdown() {
+static void intShutdown()
+{
 }
 
 R5900cpu intCpu =
-{
-	intReserve,
-	intShutdown,
+	{
+		intReserve,
+		intShutdown,
 
-	intReset,
-	intStep,
-	intExecute,
+		intReset,
+		intStep,
+		intExecute,
 
-	intSafeExitExecution,
-	intCancelInstruction,
+		intSafeExitExecution,
+		intCancelInstruction,
 
-	intClear
-};
+		intClear};
